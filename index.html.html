@@ -1,0 +1,533 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Tanque con servoválvula</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Concepto: la escena del sistema (tanque, servo, chorro) junto al panel de control; debajo las gráficas y el modelo físico. */
+:root{
+  --bg:#edf1f5; --surface:#fbfcfd; --fg:#13202c; --muted:#53667a; --line:#cbd5df; --grid:#e1e8ee;
+  --water:#0a7894; --water-soft:rgba(10,120,148,.26); --on-water:#ffffff;
+  --signal:#cf4a0c; --ok:#1c8749; --warn:#a8680f;
+  --font-ui:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-data:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d151d; --surface:#15212c; --fg:#e4ecf3; --muted:#92a5b6; --line:#2a3a49; --grid:#1f2d39;
+    --water:#45b9da; --water-soft:rgba(69,185,218,.28); --on-water:#07141b;
+    --signal:#ff8d50; --ok:#53c883; --warn:#e3b04f; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d151d; --surface:#15212c; --fg:#e4ecf3; --muted:#92a5b6; --line:#2a3a49; --grid:#1f2d39;
+  --water:#45b9da; --water-soft:rgba(69,185,218,.28); --on-water:#07141b;
+  --signal:#ff8d50; --ok:#53c883; --warn:#e3b04f; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--fg); font-family:var(--font-ui); font-size:15px; line-height:1.5;
+  padding-block:20px 44px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:18px}
+header h1{font-size:clamp(1.55rem,3.6vw,2.2rem);line-height:1.15;margin:0 0 6px;font-weight:600;letter-spacing:-.015em;text-wrap:balance}
+header p{margin:0;color:var(--muted);max-width:70ch}
+header .tag{font-family:var(--font-data);font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px}
+.top{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;align-items:start}
+.left{display:grid;gap:16px;min-width:0}
+@media (max-width:880px){.top{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.panel.scene{padding:6px}
+canvas{display:block;width:100%}
+h2{font-size:15px;font-weight:600;margin:0 0 10px;letter-spacing:.005em}
+h3{font-size:13px;font-weight:600;margin:0 0 4px}
+.ctl{display:grid;gap:14px}
+.row{display:grid;gap:5px}
+.lbl,.row>label{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.val{font-family:var(--font-data);color:var(--fg);letter-spacing:0;text-transform:none;font-size:13px}
+.grp{display:grid;gap:12px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;padding:8px 6px;background:transparent;border:0;border-right:1px solid var(--line);color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--water);color:var(--on-water);font-weight:500}
+input[type=range]{width:100%;accent-color:var(--water);margin:2px 0}
+.btn{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
+.btn:hover{border-color:var(--water)}
+.btn.main{border-color:var(--signal);color:var(--signal)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.checks{display:grid;gap:6px;font-size:13px}
+.checks label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.checks input{accent-color:var(--water);width:16px;height:16px}
+.hint{margin:0;font-size:13px;color:var(--muted);min-height:1.5em}
+textarea{width:100%;font-family:var(--font-data);font-size:12px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
+:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:2px 28px}
+.kv{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--grid);padding:4px 0;font-size:13px}
+.kv span{color:var(--muted)}
+.kv b{font-family:var(--font-data);font-weight:500;font-variant-numeric:tabular-nums;text-align:right}
+.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.lg{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);margin-right:10px}
+.lg i{display:inline-block;width:16px;height:0;border-top:2.5px solid var(--c)}
+.lg i.d{border-top-style:dashed}
+.info{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:880px){.info{grid-template-columns:minmax(0,1fr)}}
+pre.eq{margin:0;overflow-x:auto;font-family:var(--font-data);font-size:12.5px;line-height:1.75;white-space:pre;color:var(--fg)}
+.info ul{margin:0;padding-left:18px;display:grid;gap:8px}
+.info p{margin:10px 0 0;color:var(--muted);font-size:13px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+
+<main class="wrap">
+  <header>
+    <div class="tag">Proyecto final de Física · Mecatrónica</div>
+    <h1>Tanque con servoválvula</h1>
+    <p>Un sensor ultrasónico mide el nivel, un controlador decide y un servo abre o cierra la válvula de entrada. El agua sale por un orificio lateral (Torricelli) y el chorro cae en una parábola hasta el recipiente.</p>
+  </header>
+
+  <section class="top">
+    <div class="left">
+      <div class="panel scene"><canvas id="scene" role="img" aria-label="Esquema del tanque con la válvula de entrada, el sensor de nivel, el chorro de salida y el recipiente en el piso"></canvas></div>
+      <div class="panel">
+        <h2>Lecturas en vivo</h2>
+        <div class="readout">
+          <div class="kv"><span>Nivel real h</span><b id="r_h">–</b></div>
+          <div class="kv"><span>Lectura del sensor</span><b id="r_hm">–</b></div>
+          <div class="kv"><span>Error (deseado − medido)</span><b id="r_e">–</b></div>
+          <div class="kv"><span>Servo: ángulo θ</span><b id="r_th">–</b></div>
+          <div class="kv"><span>Servo: velocidad ω</span><b id="r_om">–</b></div>
+          <div class="kv"><span>Caudal de entrada</span><b id="r_qi">–</b></div>
+          <div class="kv"><span>Caudal de salida</span><b id="r_qo">–</b></div>
+          <div class="kv"><span>Velocidad del chorro v</span><b id="r_v">–</b></div>
+          <div class="kv"><span>Alcance x</span><b id="r_x">–</b></div>
+          <div class="kv"><span>Recipiente (0.90 a 1.10 m)</span><b id="r_in">–</b></div>
+          <div class="kv"><span>Nivel de equilibrio con esta apertura</span><b id="r_heq">–</b></div>
+          <div class="kv"><span>Tiempo simulado</span><b id="r_t">–</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel ctl">
+      <div class="row">
+        <span class="lbl">Controlador</span>
+        <div class="seg" id="seg-mode" role="group" aria-label="Modo de control">
+          <button type="button" data-mode="manual" aria-pressed="false">Manual</button>
+          <button type="button" data-mode="onoff" aria-pressed="false">Todo/nada</button>
+          <button type="button" data-mode="pid" aria-pressed="true">PID</button>
+        </div>
+      </div>
+
+      <div class="row" id="g_sp">
+        <label for="sp">Nivel deseado <span class="val" id="v_sp">0.40 m</span></label>
+        <input id="sp" type="range" min="0.10" max="0.70" step="0.01" value="0.40">
+        <button class="btn main" id="aim" type="button">Apuntar al recipiente (x = 1.00 m)</button>
+      </div>
+
+      <div class="row" id="g_man" hidden>
+        <label for="man">Apertura de la válvula <span class="val" id="v_man">50 %</span></label>
+        <input id="man" type="range" min="0" max="100" step="1" value="50">
+      </div>
+
+      <div class="grp" id="g_pid">
+        <div class="row"><label for="kp">Kp (proporcional) <span class="val" id="v_kp">8</span></label><input id="kp" type="range" min="0" max="20" step="0.5" value="8"></div>
+        <div class="row"><label for="ki">Ki (integral) <span class="val" id="v_ki">0.30</span></label><input id="ki" type="range" min="0" max="1" step="0.01" value="0.3"></div>
+        <div class="row"><label for="kd">Kd (derivativo) <span class="val" id="v_kd">0</span></label><input id="kd" type="range" min="0" max="50" step="1" value="0"></div>
+      </div>
+
+      <div class="row" id="g_onoff" hidden>
+        <label for="band">Banda de histéresis ± <span class="val" id="v_band">20 mm</span></label>
+        <input id="band" type="range" min="0.005" max="0.08" step="0.005" value="0.02">
+      </div>
+
+      <div class="row">
+        <span class="lbl">Velocidad de simulación</span>
+        <div class="seg" id="seg-speed" role="group" aria-label="Velocidad de simulación">
+          <button type="button" data-speed="1" aria-pressed="false">×1</button>
+          <button type="button" data-speed="2" aria-pressed="false">×2</button>
+          <button type="button" data-speed="5" aria-pressed="true">×5</button>
+          <button type="button" data-speed="10" aria-pressed="false">×10</button>
+        </div>
+      </div>
+
+      <div class="checks">
+        <label for="noise"><input id="noise" type="checkbox"> Ruido en el sensor (σ = 1.5 mm)</label>
+        <label for="leak"><input id="leak" type="checkbox"> Fuga en el fondo (perturbación)</label>
+      </div>
+
+      <div class="btns">
+        <button class="btn" id="pause" type="button">Pausar</button>
+        <button class="btn" id="reset" type="button">Reiniciar</button>
+        <button class="btn" id="copy" type="button">Copiar tabla de datos</button>
+      </div>
+      <p class="hint" id="msg" aria-live="polite"></p>
+      <textarea id="csvbox" rows="5" readonly hidden aria-label="Tabla de datos para copiar"></textarea>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Registro de los últimos 60 s</h2>
+    <div class="plots">
+      <div>
+        <h3>Nivel (m)</h3>
+        <div><span class="lg"><i style="--c:var(--water)"></i>real</span><span class="lg"><i class="d" style="--c:var(--signal)"></i>deseado</span></div>
+        <canvas id="p_level" role="img" aria-label="Gráfica del nivel real y deseado en el tiempo"></canvas>
+      </div>
+      <div>
+        <h3>Caudales (L/s)</h3>
+        <div><span class="lg"><i style="--c:var(--signal)"></i>entrada</span><span class="lg"><i style="--c:var(--water)"></i>salida</span></div>
+        <canvas id="p_flow" role="img" aria-label="Gráfica de los caudales de entrada y salida"></canvas>
+      </div>
+      <div>
+        <h3>Posición del servo θ (°)</h3>
+        <div><span class="lg"><i style="--c:var(--signal)"></i>ángulo de la válvula</span></div>
+        <canvas id="p_theta" role="img" aria-label="Gráfica del ángulo del servo en el tiempo"></canvas>
+      </div>
+      <div>
+        <h3>Velocidad del servo ω (°/s)</h3>
+        <div><span class="lg"><i style="--c:var(--water)"></i>velocidad angular</span></div>
+        <canvas id="p_omega" role="img" aria-label="Gráfica de la velocidad angular del servo, con forma de trapecio en cada movimiento"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <section class="info">
+    <div class="panel">
+      <h2>Modelo físico</h2>
+      <pre class="eq">Continuidad       A·dh/dt = Q_in − Q_out         A = π·D²/4 = 0.0314 m²  (D = 0.20 m)
+Torricelli        v = √(2·g·h)                   g = 9.81 m/s²
+Caudal de salida  Q_out = C_d·a·√(2·g·h)         C_d = 0.62,  a = π·d²/4,  d = 15 mm
+Caudal de entrada Q_in = Q_max·θ/90°             Q_max = 0.60 L/s
+Chorro            x = v·t,  y = y₀ − ½·g·t²  →   y = y₀ − x²/(4·h)
+Alcance           x = 2·√(h·y₀)                  y₀ = 0.50 m (altura del orificio)
+Servo             ω_máx = 60 °/s,  α = 200 °/s²  velocidad en forma de trapecio
+PID               u = Kp·e + Ki·∫e dt − Kd·dh/dt (20 veces por segundo)</pre>
+      <p>Simplificaciones: se ignora la viscosidad, el chorro sale con la velocidad ideal de Torricelli y el caudal usa el coeficiente de descarga C_d. El nivel h se mide desde el eje del orificio.</p>
+    </div>
+    <div class="panel">
+      <h2>Experimentos para tu informe</h2>
+      <ul>
+        <li>En modo manual, busca la apertura que deja el nivel quieto y compárala con el nivel de equilibrio que calcula la simulación.</li>
+        <li>Mide el alcance con la regla del piso para tres niveles y compáralo con x = 2·√(h·y₀).</li>
+        <li>Compara Todo/nada y PID: oscilación, tiempo en estabilizarse y error final.</li>
+        <li>Activa la fuga y observa cómo reacciona cada controlador.</li>
+        <li>En la gráfica de ω, calcula el área bajo cada trapecio y verifica que coincide con el ángulo recorrido.</li>
+        <li>Usa «Copiar tabla de datos» y pégala en Excel o Sheets para tus tablas y gráficas.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const g=9.81, D=0.20, A=Math.PI*D*D/4, CD=0.62;
+const a1=Math.PI*0.015*0.015/4, a2=Math.PI*0.008*0.008/4;
+const HMAX=0.80, Y0=0.50, QMAX=0.6e-3, WMAX=60, AMAX=200, TX=1.0, TW=0.2;
+const C={mode:'pid',sp:0.40,man:0.5,kp:8,ki:0.3,kd:0,band:0.02,speed:5,noise:false,leak:false,paused:false};
+const RM=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+const dpr=Math.min(2,window.devicePixelRatio||1);
+let S, phase=0, overShown=false, msgTimer=null, lastRO=0;
+
+function gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+function reset(){
+  S={t:0,h:0.15,hm:0.15,hprev:0.15,dfilt:0,I:0,theta:0,omega:0,ucmd:0,onoff:false,tc:0,th:0,tl:0,hist:[],log:[],qin:0,qo:0,over:false};
+}
+function setMsg(t,ms){
+  $('msg').textContent=t||'';
+  if(msgTimer){clearTimeout(msgTimer);msgTimer=null;}
+  if(ms){msgTimer=setTimeout(()=>{$('msg').textContent='';},ms);}
+}
+
+/* ---------- Controlador (se ejecuta a 20 Hz) ---------- */
+function control(Ts){
+  const e=C.sp-S.hm;
+  if(C.mode==='manual'){ S.ucmd=C.man; }
+  else if(C.mode==='onoff'){
+    if(S.hm<C.sp-C.band)S.onoff=true; else if(S.hm>C.sp+C.band)S.onoff=false;
+    S.ucmd=S.onoff?1:0;
+  } else {
+    const dm=(S.hm-S.hprev)/Ts; S.dfilt=0.7*S.dfilt+0.3*dm;
+    const pd=C.kp*e-C.kd*S.dfilt, uu=pd+S.I;
+    if((uu>0&&uu<1)||(uu>=1&&e<0)||(uu<=0&&e>0)) S.I+=C.ki*e*Ts;
+    S.I=Math.max(0,Math.min(1,S.I));
+    S.ucmd=Math.max(0,Math.min(1,pd+S.I));
+  }
+  S.hprev=S.hm;
+}
+
+/* ---------- Un paso de simulación ---------- */
+function step(dt){
+  S.tc+=dt;
+  if(S.tc>=0.05-1e-9){const Ts=S.tc;S.tc=0;S.hm=S.h+(C.noise?gauss()*0.0015:0);control(Ts);}
+  // Servo: velocidad limitada y aceleración limitada (perfil trapezoidal)
+  const target=S.ucmd*90, d=target-S.theta;
+  if(Math.abs(d)<0.05&&Math.abs(S.omega)<4){S.theta=target;S.omega=0;}
+  else{
+    const vdes=Math.sign(d)*Math.min(WMAX,Math.sqrt(2*AMAX*Math.abs(d)));
+    const mx=AMAX*dt;
+    S.omega+=Math.max(-mx,Math.min(mx,vdes-S.omega));
+    S.theta+=S.omega*dt;
+    if(S.theta<0){S.theta=0;S.omega=0;}else if(S.theta>90){S.theta=90;S.omega=0;}
+  }
+  // Fluido: continuidad + Torricelli
+  const v=Math.sqrt(2*g*Math.max(S.h,0));
+  S.qin=QMAX*S.theta/90;
+  S.qo=CD*a1*v+(C.leak?CD*a2*v:0);
+  S.h+=(S.qin-S.qo)/A*dt;
+  S.over=false;
+  if(S.h<0)S.h=0;
+  if(S.h>=HMAX){S.h=HMAX;S.over=true;}
+  S.t+=dt;S.th+=dt;S.tl+=dt;
+  if(S.th>=0.1-1e-9){
+    S.th=0;
+    S.hist.push({t:S.t,h:S.h,sp:C.mode==='manual'?null:C.sp,th:S.theta,om:S.omega,qi:S.qin*1000,qo:S.qo*1000});
+    if(S.hist.length>700)S.hist.shift();
+  }
+  if(S.tl>=0.5-1e-9){
+    S.tl=0;
+    if(S.log.length<4000)S.log.push([S.t,S.h,C.mode==='manual'?'':C.sp,S.theta,S.omega,S.qin*1000,S.qo*1000,2*Math.sqrt(S.h*Y0)]);
+  }
+}
+
+/* ---------- Dibujo ---------- */
+function fit(cv,w,h){
+  const W=Math.round(w*dpr),H=Math.round(h*dpr);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  cv.style.height=h+'px';
+  const ctx=cv.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  return ctx;
+}
+const XMIN=-0.62,XMAX=1.62,YMIN=-0.09,YMAX=1.52;
+
+function drawScene(){
+  const cv=$('scene'),w=cv.clientWidth; if(!w)return;
+  const sc=w/(XMAX-XMIN),h=Math.round((YMAX-YMIN)*sc);
+  const ctx=fit(cv,w,h);
+  const cs=getComputedStyle(document.documentElement),k=n=>cs.getPropertyValue(n).trim();
+  const fg=k('--fg'),muted=k('--muted'),water=k('--water'),soft=k('--water-soft'),sig=k('--signal'),surf=k('--surface'),fd=k('--font-data');
+  const X=x=>(x-XMIN)*sc,Y=y=>h-(y-YMIN)*sc,L=m=>m*sc;
+  ctx.clearRect(0,0,w,h);
+  ctx.lineCap='butt';ctx.lineJoin='round';
+  const seg=(x1,y1,x2,y2,c,lw,dash)=>{ctx.beginPath();ctx.setLineDash(dash||[]);ctx.strokeStyle=c;ctx.lineWidth=lw;ctx.moveTo(X(x1),Y(y1));ctx.lineTo(X(x2),Y(y2));ctx.stroke();ctx.setLineDash([]);};
+  const txt=(s,x,y,c,al,sz)=>{
+    ctx.font=(sz||11)+'px '+fd;ctx.textAlign=al||'left';ctx.textBaseline='middle';
+    ctx.lineWidth=3;ctx.strokeStyle=surf;ctx.strokeText(s,X(x),Y(y));
+    ctx.fillStyle=c;ctx.fillText(s,X(x),Y(y));
+  };
+
+  // Piso y regla (metros desde la pared del tanque)
+  seg(XMIN,0,XMAX,0,muted,1.5);
+  for(let m=0;m<=1.5001;m+=0.1){
+    const big=Math.abs(m*2-Math.round(m*2))<1e-6;
+    seg(m,0,m,big?-0.03:-0.018,muted,1);
+    if(big)txt(m.toFixed(1)+' m',m,-0.063,muted,'center',10);
+  }
+
+  // Recipiente
+  const tx0=TX-TW/2,tx1=TX+TW/2,tH=0.07;
+  ctx.beginPath();ctx.strokeStyle=sig;ctx.lineWidth=2.5;
+  ctx.moveTo(X(tx0),Y(tH));ctx.lineTo(X(tx0),Y(0));ctx.lineTo(X(tx1),Y(0));ctx.lineTo(X(tx1),Y(tH));ctx.stroke();
+  txt('recipiente',TX,0.21,sig,'center',11);
+
+  // Soporte, agua y tanque
+  const xl=-0.2,yb=Y0-0.02,yt=Y0+HMAX,sy=Y0+S.h;
+  seg(-0.17,0,-0.17,yb,muted,3);seg(-0.03,0,-0.03,yb,muted,3);
+  ctx.fillStyle=soft;ctx.fillRect(X(xl),Y(sy),L(0.2),L(sy-yb));
+  seg(xl,sy,0,sy,water,2);
+  ctx.beginPath();ctx.strokeStyle=fg;ctx.lineWidth=2.5;
+  ctx.moveTo(X(xl),Y(yt));ctx.lineTo(X(xl),Y(yb));ctx.lineTo(X(0),Y(yb));ctx.lineTo(X(0),Y(Y0-0.0085));
+  ctx.moveTo(X(0),Y(Y0+0.0085));ctx.lineTo(X(0),Y(yt));ctx.stroke();
+
+  // Fuga en el fondo
+  if(C.leak){
+    ctx.beginPath();ctx.strokeStyle=water;ctx.lineWidth=2.5;ctx.setLineDash([L(0.03),L(0.02)]);ctx.lineDashOffset=-phase;
+    ctx.moveTo(X(-0.10),Y(yb));ctx.lineTo(X(-0.10),Y(0));ctx.stroke();ctx.setLineDash([]);
+    txt('fuga',-0.2,0.25,muted,'right',10);
+  }
+
+  // Nivel deseado
+  if(C.mode!=='manual'){
+    const spy=Y0+C.sp;
+    seg(xl,spy,0,spy,sig,1,[4,3]);
+    ctx.fillStyle=sig;ctx.beginPath();
+    ctx.moveTo(X(0.035),Y(spy+0.012));ctx.lineTo(X(0),Y(spy));ctx.lineTo(X(0.035),Y(spy-0.012));ctx.fill();
+    txt('deseado',0.045,spy,sig,'left',10);
+  }
+
+  // Cota de h (desde el eje del orificio)
+  seg(-0.27,Y0,-0.27,sy,muted,1);seg(-0.285,Y0,-0.255,Y0,muted,1);seg(-0.285,sy,-0.255,sy,muted,1);
+  if(S.h>0.03)txt('h = '+S.h.toFixed(2)+' m',-0.295,(Y0+sy)/2,fg,'right',11);
+
+  // Tubería de entrada, bomba y válvula
+  const qi=S.qin/QMAX;
+  const pipe=()=>{ctx.beginPath();ctx.moveTo(X(-0.52),Y(1.43));ctx.lineTo(X(-0.16),Y(1.43));ctx.lineTo(X(-0.16),Y(1.33));};
+  pipe();ctx.strokeStyle=muted;ctx.lineWidth=L(0.034);ctx.stroke();
+  pipe();ctx.strokeStyle=surf;ctx.lineWidth=L(0.026);ctx.stroke();
+  if(qi>0.003){
+    pipe();ctx.strokeStyle=water;ctx.lineWidth=L(0.016);ctx.setLineDash([L(0.03),L(0.02)]);ctx.lineDashOffset=-phase;ctx.stroke();ctx.setLineDash([]);
+    seg(-0.16,1.33,-0.16,sy,water,1+3*qi);
+  }
+  ctx.beginPath();ctx.arc(X(-0.55),Y(1.43),L(0.035),0,Math.PI*2);ctx.fillStyle=surf;ctx.fill();ctx.strokeStyle=fg;ctx.lineWidth=2;ctx.stroke();
+  txt('M',-0.55,1.43,fg,'center',11);txt('bomba',-0.55,1.355,muted,'center',10);
+  // válvula de mariposa: disco perpendicular al flujo en θ = 0 (cerrada), paralelo en 90° (abierta)
+  const vx=-0.36,vy=1.43,vr=0.04,rad=S.theta*Math.PI/180;
+  ctx.beginPath();ctx.arc(X(vx),Y(vy),L(vr),0,Math.PI*2);ctx.fillStyle=surf;ctx.fill();ctx.strokeStyle=fg;ctx.lineWidth=2;ctx.stroke();
+  ctx.lineCap='round';
+  seg(vx-0.034*Math.sin(rad),vy-0.034*Math.cos(rad),vx+0.034*Math.sin(rad),vy+0.034*Math.cos(rad),sig,3.5);
+  ctx.lineCap='butt';
+  seg(vx,vy-vr,vx,1.37,fg,1.5);
+  ctx.beginPath();ctx.rect(X(-0.41),Y(1.37),L(0.10),L(0.06));ctx.fillStyle=surf;ctx.fill();ctx.strokeStyle=fg;ctx.lineWidth=1.5;ctx.stroke();
+  txt('servo',vx,1.34,fg,'center',10);
+  txt('θ = '+S.theta.toFixed(0)+'°',vx,1.275,sig,'center',11);
+  txt('válvula',vx,1.495,muted,'center',10);
+
+  // Sensor ultrasónico
+  ctx.beginPath();ctx.rect(X(-0.085),Y(1.40),L(0.05),L(0.04));ctx.fillStyle=surf;ctx.fill();ctx.strokeStyle=fg;ctx.lineWidth=1.5;ctx.stroke();
+  seg(-0.06,1.36,-0.115,sy,muted,1,[3,3]);seg(-0.06,1.36,-0.005,sy,muted,1,[3,3]);
+  txt('sensor',-0.06,1.44,muted,'center',10);
+
+  // Chorro, vector velocidad y alcance
+  if(S.h>0.002){
+    const v=Math.sqrt(2*g*S.h),xr=2*Math.sqrt(S.h*Y0);
+    ctx.beginPath();ctx.strokeStyle=water;ctx.lineWidth=3;ctx.lineCap='round';
+    const N=48;
+    for(let i=0;i<=N;i++){const x=xr*i/N,y=Y0-x*x/(4*S.h);if(i)ctx.lineTo(X(x),Y(y));else ctx.moveTo(X(x),Y(y));}
+    ctx.stroke();ctx.lineCap='butt';
+    ctx.beginPath();ctx.arc(X(xr),Y(0),L(0.03),Math.PI*1.12,Math.PI*1.88);ctx.strokeStyle=water;ctx.lineWidth=2;ctx.stroke();
+    const al=0.05*v,ax=0.03;
+    seg(ax,Y0,ax+al,Y0,sig,2);
+    ctx.fillStyle=sig;ctx.beginPath();ctx.moveTo(X(ax+al+0.025),Y(Y0));ctx.lineTo(X(ax+al),Y(Y0+0.012));ctx.lineTo(X(ax+al),Y(Y0-0.012));ctx.fill();
+    txt('v = '+v.toFixed(2)+' m/s',0.03,Y0+0.055,sig,'left',11);
+    txt('x = '+xr.toFixed(2)+' m',xr+0.045,0.11,fg,'left',11);
+  }
+  ctx.lineCap='butt';
+}
+
+function plot(id,ymin,ymax,ticks,series,fmt){
+  const cv=$(id),w=cv.clientWidth; if(!w)return;
+  const h=150,ctx=fit(cv,w,h);
+  const cs=getComputedStyle(document.documentElement),k=n=>cs.getPropertyValue(n).trim();
+  const muted=k('--muted'),grid=k('--grid'),fd=k('--font-data');
+  const ml=40,mr=8,mt=8,mb=20,pw=w-ml-mr,ph=h-mt-mb;
+  const t1=Math.max(S.t,60),t0=t1-60;
+  ctx.clearRect(0,0,w,h);
+  ctx.font='10px '+fd;ctx.lineWidth=1;ctx.strokeStyle=grid;ctx.fillStyle=muted;
+  for(let i=0;i<=ticks;i++){
+    const v=ymin+(ymax-ymin)*i/ticks,y=mt+ph-(v-ymin)/(ymax-ymin)*ph;
+    ctx.beginPath();ctx.moveTo(ml,y);ctx.lineTo(w-mr,y);ctx.stroke();
+    ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillText(fmt(v),ml-5,y);
+  }
+  ctx.textBaseline='top';ctx.textAlign='left';ctx.fillText(t0.toFixed(0)+' s',ml,h-mb+5);
+  ctx.textAlign='right';ctx.fillText(t1.toFixed(0)+' s',w-mr,h-mb+5);
+  ctx.save();ctx.beginPath();ctx.rect(ml,mt-2,pw,ph+4);ctx.clip();
+  for(const s of series){
+    ctx.beginPath();ctx.strokeStyle=k(s.color);ctx.lineWidth=1.8;ctx.setLineDash(s.dash||[]);
+    let pen=false;
+    for(const p of S.hist){
+      if(p.t<t0)continue;
+      const v=s.f(p); if(v==null){pen=false;continue;}
+      const x=ml+(p.t-t0)/60*pw,y=mt+ph-(Math.max(ymin,Math.min(ymax,v))-ymin)/(ymax-ymin)*ph;
+      if(!pen){ctx.moveTo(x,y);pen=true;}else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);ctx.restore();
+}
+function drawPlots(){
+  plot('p_level',0,0.8,4,[{color:'--water',f:p=>p.h},{color:'--signal',dash:[5,4],f:p=>p.sp}],v=>v.toFixed(1));
+  plot('p_flow',0,0.6,3,[{color:'--signal',f:p=>p.qi},{color:'--water',f:p=>p.qo}],v=>v.toFixed(1));
+  plot('p_theta',0,90,3,[{color:'--signal',f:p=>p.th}],v=>v.toFixed(0));
+  plot('p_omega',-80,80,4,[{color:'--water',f:p=>p.om}],v=>v.toFixed(0));
+}
+
+/* ---------- Lecturas ---------- */
+function set(id,t){$(id).textContent=t;}
+function readouts(now){
+  if(now-lastRO<100)return;lastRO=now;
+  const v=Math.sqrt(2*g*S.h),xr=2*Math.sqrt(S.h*Y0);
+  const coef=CD*(a1+(C.leak?a2:0)),heq=Math.pow(S.qin/coef,2)/(2*g);
+  set('r_h',S.h.toFixed(3)+' m');
+  set('r_hm',S.hm.toFixed(3)+' m');
+  set('r_e',C.mode==='manual'?'–':(C.sp-S.hm).toFixed(3)+' m');
+  set('r_th',S.theta.toFixed(1)+' °');
+  set('r_om',S.omega.toFixed(1)+' °/s');
+  set('r_qi',(S.qin*1000).toFixed(3)+' L/s');
+  set('r_qo',(S.qo*1000).toFixed(3)+' L/s');
+  set('r_v',v.toFixed(2)+' m/s');
+  set('r_x',xr.toFixed(3)+' m');
+  const inside=S.h>0.005&&xr>=TX-TW/2&&xr<=TX+TW/2;
+  set('r_in',inside?'dentro':'fuera');
+  $('r_in').style.color=inside?'var(--ok)':'var(--warn)';
+  set('r_heq',heq>HMAX?'> 0.80 m (desborda)':heq.toFixed(3)+' m');
+  set('r_t',S.t.toFixed(1)+' s');
+  if(S.over&&!overShown){overShown=true;setMsg('El agua llegó al borde del tanque (0.80 m). Baja el nivel deseado o cierra la válvula.');}
+  if(!S.over&&overShown){overShown=false;setMsg('');}
+}
+
+/* ---------- Controles ---------- */
+function setMode(m){
+  C.mode=m;
+  document.querySelectorAll('#seg-mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===m)));
+  $('g_sp').hidden=(m==='manual');$('g_man').hidden=(m!=='manual');
+  $('g_pid').hidden=(m!=='pid');$('g_onoff').hidden=(m!=='onoff');
+  if(m==='pid'){S.I=Math.max(0,Math.min(1,S.ucmd-C.kp*(C.sp-S.hm)));S.hprev=S.hm;S.dfilt=0;}
+  if(m==='onoff'){S.onoff=S.ucmd>0.5;}
+}
+function bindRange(id,key,out,fmt,scale){
+  const el=$(id),upd=()=>{C[key]=parseFloat(el.value)*(scale||1);$(out).textContent=fmt(parseFloat(el.value));};
+  el.addEventListener('input',upd);upd();
+}
+document.querySelectorAll('#seg-mode button').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+document.querySelectorAll('#seg-speed button').forEach(b=>b.addEventListener('click',()=>{
+  C.speed=parseFloat(b.dataset.speed);
+  document.querySelectorAll('#seg-speed button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+}));
+bindRange('sp','sp','v_sp',v=>v.toFixed(2)+' m');
+bindRange('man','man','v_man',v=>v.toFixed(0)+' %',0.01);
+bindRange('kp','kp','v_kp',v=>String(v));
+bindRange('ki','ki','v_ki',v=>v.toFixed(2));
+bindRange('kd','kd','v_kd',v=>String(v));
+bindRange('band','band','v_band',v=>(v*1000).toFixed(0)+' mm');
+$('noise').addEventListener('change',e=>{C.noise=e.target.checked;});
+$('leak').addEventListener('change',e=>{C.leak=e.target.checked;});
+$('aim').addEventListener('click',()=>{
+  C.sp=TX*TX/(4*Y0);
+  $('sp').value=C.sp.toFixed(2);$('v_sp').textContent=C.sp.toFixed(2)+' m';
+  if(C.mode==='manual')setMode('pid');
+  setMsg('Nivel deseado '+C.sp.toFixed(2)+' m: con y₀ = '+Y0.toFixed(2)+' m, x = 2·√(h·y₀) = '+TX.toFixed(2)+' m, justo al centro del recipiente.',7000);
+});
+$('pause').addEventListener('click',()=>{C.paused=!C.paused;$('pause').textContent=C.paused?'Reanudar':'Pausar';});
+$('reset').addEventListener('click',()=>{reset();setMode(C.mode);overShown=false;setMsg('');});
+function table(){
+  const head=['t (s)','nivel h (m)','nivel deseado (m)','theta (°)','omega (°/s)','Q entrada (L/s)','Q salida (L/s)','alcance x (m)'];
+  const dec=[1,4,3,2,1,4,4,3];
+  return [head.join('\t')].concat(S.log.map(r=>r.map((v,i)=>v===''?'':Number(v).toFixed(dec[i])).join('\t'))).join('\n');
+}
+$('copy').addEventListener('click',()=>{
+  const t=table(),box=$('csvbox');
+  const fallback=()=>{box.hidden=false;box.value=t;box.focus();box.select();setMsg('Selecciona la tabla y cópiala con Ctrl+C.');};
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(()=>setMsg('Tabla copiada ('+S.log.length+' filas, una cada 0.5 s). Pégala en Excel o Sheets.',6000),fallback);
+  }else fallback();
+});
+
+/* ---------- Bucle ---------- */
+reset();setMode('pid');
+let last=performance.now();
+function loop(now){
+  const dtr=Math.min(0.05,(now-last)/1000);last=now;
+  if(!C.paused){
+    let rem=dtr*C.speed;
+    while(rem>1e-9){const d=Math.min(0.01,rem);step(d);rem-=d;}
+    if(!RM)phase+=dtr*(S.qin/QMAX)*90;
+  }
+  drawScene();drawPlots();readouts(now);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+
+</body></html>
